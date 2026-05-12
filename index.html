@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>hawlie things 🥰</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    /* Warm parchment + burgundy + cottagecore pink */
+    --cream: #faeede;
+    --cream-dark: #f3e0c8;
+    --soft-pink: #f4cac3;
+    --pink-tint: #fbded8;
+    --pink-deep: #e8a89f;
+    --burgundy: #6f1d2c;
+    --burgundy-dark: #4f0f1c;
+    --burgundy-light: #8c2638;
+    --wood: #a06a48;
+    --wood-dark: #6b3f24;
+    --text: #2e0e15;
+    --text-muted: #8a5a63;
+    --border: #e2c2bc;
+    --tag-bg: #fbded8;
+    --danger: #b8463a;
+    --pixel-font: 'Pixelify Sans', system-ui, sans-serif;
+    --body-font: 'DM Sans', sans-serif;
+  }
+
+  html, body {
+    height: 100%; width: 100%;
+    font-family: var(--body-font);
+    background: var(--cream);
+    color: var(--text);
+    overflow: hidden;
+    /* subtle parchment texture */
+    background-image:
+      radial-gradient(circle at 20% 30%, rgba(160,106,72,0.04) 0%, transparent 50%),
+      radial-gradient(circle at 80% 70%, rgba(111,29,44,0.03) 0%, transparent 50%);
+  }
+
+  /* ── HEADER ──────────────────────────────────── */
+  header {
+    position: fixed; top: 0; left: 0;
+    width: 100%; height: 60px;
+    z-index: 1000;
+    background: var(--cream);
+    border-bottom: 4px solid var(--burgundy);
+    box-shadow: 0 2px 0 var(--cream), 0 4px 0 var(--burgundy-dark);
+    display: flex; align-items: center;
+    gap: 14px; padding: 0 22px;
+  }
+  header h1 {
+    font-family: var(--pixel-font);
+    font-size: 1.5rem; font-weight: 700;
+    line-height: 1; color: var(--burgundy);
+    display: flex; align-items: baseline; gap: 6px;
+    text-shadow: 2px 2px 0 var(--soft-pink);
+    letter-spacing: 0.02em;
+  }
+  header h1 em {
+    font-style: normal;
+    color: var(--burgundy-light);
+  }
+  .header-count {
+    font-family: var(--pixel-font);
+    font-size: 0.78rem; font-weight: 500;
+    letter-spacing: 0.05em;
+    color: var(--burgundy);
+    background: var(--pink-tint);
+    border: 2px solid var(--burgundy);
+    padding: 3px 10px;
+    box-shadow: 2px 2px 0 var(--burgundy-dark);
+  }
+
+  /* ── MAP ─────────────────────────────────────── */
+  #map {
+    position: fixed; top: 60px; left: 0;
+    width: 100%; height: calc(100% - 60px);
+    z-index: 1; background: var(--cream);
+  }
+  /* Watercolor / hand-painted filter on map tiles */
+  .leaflet-tile-pane {
+    filter:
+      saturate(0.75)
+      sepia(0.22)
+      hue-rotate(-8deg)
+      brightness(1.04)
+      contrast(0.95);
+  }
+  #map.adding,
+  #map.adding .leaflet-grab,
+  #map.adding .leaflet-interactive { cursor: crosshair !important; }
+
+  /* ── MARKERS — pink wooden tokens ───────────── */
+  .emoji-marker {
+    font-size: 1.4rem; line-height: 1;
+    cursor: pointer;
+    width: 40px; height: 40px;
+    background: linear-gradient(180deg, #fbe2dd 0%, #f5c8c0 100%);
+    border: 3px solid var(--burgundy);
+    border-radius: 50%;
+    box-shadow:
+      inset 0 -3px 0 rgba(111,29,44,0.18),
+      inset 0 3px 0 rgba(255,255,255,0.4),
+      0 4px 0 var(--burgundy-dark),
+      0 6px 8px rgba(0,0,0,0.25);
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.15s ease;
+    text-shadow: 1px 1px 0 rgba(255,255,255,0.4);
+  }
+  .emoji-marker:hover {
+    transform: translateY(-3px);
+    box-shadow:
+      inset 0 -3px 0 rgba(111,29,44,0.18),
+      inset 0 3px 0 rgba(255,255,255,0.4),
+      0 7px 0 var(--burgundy-dark),
+      0 9px 12px rgba(0,0,0,0.3);
+  }
+  .emoji-marker.active {
+    transform: translateY(-4px) scale(1.08);
+    background: linear-gradient(180deg, #fff 0%, #fbe2dd 100%);
+    box-shadow:
+      inset 0 -3px 0 rgba(111,29,44,0.18),
+      inset 0 3px 0 rgba(255,255,255,0.6),
+      0 8px 0 var(--burgundy-dark),
+      0 10px 16px rgba(111,29,44,0.4);
+  }
+
+  /* ── SIDE PANEL ──────────────────────────────── */
+  #panel {
+    position: fixed; top: 60px; right: -440px;
+    width: 400px; max-width: 100%;
+    height: calc(100% - 60px);
+    background: var(--cream);
+    border-left: 4px solid var(--burgundy);
+    z-index: 500;
+    display: flex; flex-direction: column;
+    transition: right 0.35s cubic-bezier(0.16,1,0.3,1);
+    overflow: hidden;
+    box-shadow: -8px 0 0 var(--burgundy-dark), -10px 0 30px rgba(111,29,44,0.15);
+  }
+  #panel.open { right: 0; }
+
+  .panel-header {
+    padding: 22px 24px 18px;
+    border-bottom: 3px solid var(--burgundy);
+    flex-shrink: 0; position: relative;
+    background:
+      linear-gradient(180deg, var(--pink-tint), var(--cream));
+  }
+  .panel-tag-row {
+    font-family: var(--pixel-font);
+    font-size: 0.78rem; font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--burgundy);
+    margin-bottom: 8px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .panel-tag-row::after {
+    content: ''; flex: 1; height: 3px;
+    background: repeating-linear-gradient(
+      90deg, var(--burgundy) 0, var(--burgundy) 4px,
+      transparent 4px, transparent 8px);
+  }
+  .panel-name {
+    font-family: var(--pixel-font);
+    font-size: 1.7rem; font-weight: 700;
+    line-height: 1.1; color: var(--burgundy);
+    margin-bottom: 6px; padding-right: 36px;
+    text-shadow: 2px 2px 0 var(--soft-pink);
+  }
+  .panel-area {
+    font-size: 0.82rem; color: var(--text-muted);
+    letter-spacing: 0.02em;
+  }
+
+  .panel-body {
+    padding: 18px 22px 22px;
+    overflow-y: auto; flex: 1;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .panel-body::-webkit-scrollbar { width: 8px; }
+  .panel-body::-webkit-scrollbar-track { background: var(--cream-dark); }
+  .panel-body::-webkit-scrollbar-thumb {
+    background: var(--burgundy);
+    border: 2px solid var(--cream-dark);
+  }
+
+  /* ── PHOTO SLOT ──────────────────────────────── */
+  .photo-slot {
+    position: relative;
+    width: 100%; height: 200px;
+    border: 3px solid var(--burgundy);
+    box-shadow: 0 4px 0 var(--burgundy-dark);
+    background: var(--pink-tint);
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .photo-slot img {
+    width: 100%; height: 100%;
+    object-fit: cover; display: block;
+  }
+  .photo-empty {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 10px;
+    color: var(--burgundy);
+    font-family: var(--pixel-font);
+    font-size: 0.85rem; font-weight: 500;
+    background: repeating-linear-gradient(
+      45deg, var(--pink-tint), var(--pink-tint) 12px,
+      #f8d3cc 12px, #f8d3cc 24px);
+    text-align: center; padding: 14px;
+  }
+  .photo-empty-icon { font-size: 1.8rem; }
+  .photo-empty-actions {
+    display: flex; flex-direction: column; gap: 6px;
+    margin-top: 4px;
+  }
+  .photo-empty-action {
+    background: var(--cream);
+    border: 2px solid var(--burgundy);
+    box-shadow: 2px 2px 0 var(--burgundy-dark);
+    color: var(--burgundy);
+    font-family: var(--pixel-font);
+    font-size: 0.74rem; font-weight: 600;
+    padding: 6px 12px;
+    cursor: pointer;
+    transition: transform 0.06s, box-shadow 0.06s;
+  }
+  .photo-empty-action:hover { background: var(--pink-tint); }
+  .photo-empty-action:active {
+    transform: translate(2px, 2px);
+    box-shadow: 0 0 0 var(--burgundy-dark);
+  }
+  .photo-actions {
+    position: absolute; top: 10px; right: 10px;
+    display: flex; gap: 6px;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .photo-slot.has-photo:hover .photo-actions { opacity: 1; }
+  .photo-action-btn {
+    background: var(--cream);
+    border: 2px solid var(--burgundy);
+    box-shadow: 2px 2px 0 var(--burgundy-dark);
+    color: var(--burgundy);
+    font-family: var(--pixel-font);
+    font-size: 0.72rem; font-weight: 600;
+    padding: 5px 10px;
+    cursor: pointer;
+    transition: transform 0.06s, box-shadow 0.06s;
+  }
+  .photo-action-btn:hover { background: var(--pink-tint); }
+  .photo-action-btn:active {
+    transform: translate(2px, 2px);
+    box-shadow: 0 0 0 var(--burgundy-dark);
+  }
+  .photo-action-btn.danger { color: var(--danger); border-color: var(--danger); box-shadow: 2px 2px 0 #7d1e15; }
+  .photo-action-btn.danger:hover { background: var(--danger); color: var(--cream); }
+  .photo-loading {
+    position: absolute; inset: 0;
+    background: rgba(251,238,222,0.92);
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 8px;
+    font-family: var(--pixel-font);
+    color: var(--burgundy);
+    font-size: 0.85rem;
+    z-index: 5;
+  }
+  .photo-loading.hidden { display: none; }
+  .spinner {
+    width: 28px; height: 28px;
+    border: 3px solid var(--soft-pink);
+    border-top-color: var(--burgundy);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── MAP IFRAME ─────────────────────────────── */
+  .map-preview {
+    position: relative; width: 100%; height: 140px;
+    border: 3px solid var(--burgundy);
+    box-shadow: 0 4px 0 var(--burgundy-dark);
+    background: var(--pink-tint);
+    overflow: hidden;
+  }
+  .map-preview iframe { width: 100%; height: 100%; border: 0; display: block; }
+
+  .panel-address {
+    display: flex; align-items: flex-start; gap: 10px;
+  }
+  .panel-address .icon { font-size: 1rem; margin-top: 1px; flex-shrink: 0; }
+  .panel-address .addr-text {
+    font-size: 0.86rem; color: var(--text);
+    line-height: 1.5;
+  }
+
+  .panel-type-pill {
+    display: inline-flex; align-items: center;
+    background: var(--tag-bg);
+    border: 2px solid var(--burgundy);
+    box-shadow: 2px 2px 0 var(--burgundy-dark);
+    color: var(--burgundy);
+    font-family: var(--pixel-font);
+    font-size: 0.78rem; font-weight: 600;
+    padding: 4px 12px;
+    width: fit-content;
+    gap: 6px;
+  }
+
+  .panel-bio {
+    font-size: 0.92rem; line-height: 1.7;
+    color: var(--text);
+    border-left: 3px solid var(--burgundy);
+    padding: 4px 0 4px 14px;
+    white-space: pre-wrap;
+  }
+
+  .button-group {
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .panel-link {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--burgundy);
+    color: var(--cream);
+    text-decoration: none;
+    font-family: var(--pixel-font);
+    font-size: 0.82rem; font-weight: 600;
+    letter-spacing: 0.02em;
+    padding: 9px 16px;
+    border: 2px solid var(--burgundy-dark);
+    box-shadow: 0 4px 0 var(--burgundy-dark);
+    transition: transform 0.06s, box-shadow 0.06s;
+  }
+  .panel-link:hover { background: var(--burgundy-dark); }
+  .panel-link:active {
+    transform: translateY(4px);
+    box-shadow: 0 0 0 var(--burgundy-dark);
+  }
+  .panel-link.secondary {
+    background: var(--cream);
+    color: var(--burgundy);
+    border: 2px solid var(--burgundy);
+  }
+  .panel-link.secondary:hover { background: var(--pink-tint); }
+
+  .panel-delete {
+    background: var(--cream);
+    border: 2px solid var(--danger);
+    box-shadow: 0 4px 0 #7d1e15;
+    color: var(--danger);
+    font-family: var(--pixel-font);
+    font-size: 0.78rem; font-weight: 600;
+    letter-spacing: 0.02em;
+    padding: 8px 14px;
+    cursor: pointer;
+    width: fit-content; margin-top: 4px;
+    transition: transform 0.06s, box-shadow 0.06s;
+  }
+  .panel-delete:hover { background: var(--danger); color: var(--cream); }
+  .panel-delete:active { transform: translateY(4px); box-shadow: 0 0 0 #7d1e15; }
+
+  .panel-footer {
+    padding: 14px 22px;
+    border-top: 3px solid var(--burgundy);
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--pink-tint);
+  }
+  .panel-nav-info {
+    font-family: var(--pixel-font);
+    font-size: 0.85rem; color: var(--burgundy);
+  }
+  .panel-nav-info strong { color: var(--burgundy-dark); }
+  .nav-btns { display: flex; gap: 8px; }
+  .nav-btn {
+    background: var(--cream);
+    border: 2px solid var(--burgundy);
+    box-shadow: 0 3px 0 var(--burgundy-dark);
+    color: var(--burgundy);
+    width: 36px; height: 36px;
+    cursor: pointer;
+    font-size: 1rem;
+    display: flex; align-items: center; justify-content: center;
+    font-family: inherit;
+    transition: transform 0.06s, box-shadow 0.06s;
+  }
+  .nav-btn:hover { background: var(--pink-tint); }
+  .nav-btn:active { transform: translateY(3px); box-shadow: 0 0 0 var(--burgundy-dark); }
+
+  #close-btn {
+    position: absolute; top: 16px; right: 16px;
+    background: var(--cream);
+    border: 2px solid var(--burgundy);
+    box-shadow: 0 3px 0 var(--burgundy-dark);
+    color: var(--burgundy);
+    width: 32px; height: 32px;
+    cursor: pointer;
+    font-size: 0.95rem;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 10;
+    font-family: inherit;
+    transition: transform 0.06s, box-shadow 0.06s;
+  }
+  #close-btn:hover { background: var(--pink-tint); }
+  #close-btn:active { transform: translateY(3px); box-shadow: 0 0 0 var(--burgundy-dark); }
+
+  /* ── LEAFLET ─────────────────────────────────── */
+  .leaflet-container { background: var(--cream); outline: none; }
+  .leaflet-control-attribution {
+    background: rgba(250,238,222,0.9) !important;
+    color: var(--text-muted) !important;
+    font-size: 9px !important;
+    border: 1px solid var(--border) !important;
+  }
+  .leaflet-control-attribution a { color: var(--burgundy) !important; }
+  .leaflet-control-zoom { border: none !important; }
+  .leaflet-control-zoom a {
+    background: var(--cream) !important;
+    color: var(--burgundy) !important;
+    border: 2px solid var(--burgundy) !important;
+    box-shadow: 0 3px 0 var(--burgundy-dark);
+    font-family: var(--pixel-font) !important;
+    font-weight: 600;
+  }
+  .leaflet-control-zoom a:hover { background: var(--pink-tint) !important; }
+
+  /* ── FAB ─────────────────────────────────────── */
+  .fab-row {
+    position: fixed; bottom: 26px; left: 50%;
+    transform: translateX(-50%);
+    z-index: 600;
+    display: flex; gap: 12px;
+  }
+  .fab {
+    background: var(--cream);
+    border: 3px solid var(--burgundy);
+    box-shadow: 0 4px 0 var(--burgundy-dark);
+    color: var(--burgundy);
+    font-family: var(--pixel-font);
+    font-size: 0.88rem; font-weight: 600;
+    letter-spacing: 0.02em;
+    padding: 10px 20px;
+    cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+    transition: transform 0.06s, box-shadow 0.06s;
+  }
+  .fab:hover { background: var(--pink-tint); }
+  .fab:active { transform: translateY(4px); box-shadow: 0 0 0 var(--burgundy-dark); }
+  .fab.primary {
+    background: var(--burgundy);
+    color: var(--cream);
+  }
+  .fab.primary:hover { background: var(--burgundy-dark); }
+
+  /* ── ADD BANNER ──────────────────────────────── */
+  #add-banner {
+    position: fixed; top: 60px; left: 0;
+    width: 100%;
+    background: var(--burgundy); color: var(--cream);
+    padding: 12px 20px; text-align: center;
+    font-family: var(--pixel-font);
+    font-size: 0.92rem; font-weight: 500;
+    z-index: 700;
+    display: none;
+    align-items: center; justify-content: center; gap: 14px;
+    border-bottom: 3px solid var(--burgundy-dark);
+  }
+  #add-banner.show { display: flex; }
+  #add-banner-cancel {
+    background: var(--cream);
+    border: 2px solid var(--cream);
+    box-shadow: 2px 2px 0 var(--burgundy-dark);
+    color: var(--burgundy);
+    font-family: var(--pixel-font);
+    font-size: 0.78rem; font-weight: 600;
+    padding: 5px 12px;
+    cursor: pointer;
+  }
+  #add-banner-cancel:active { transform: translate(2px,2px); box-shadow: 0 0 0; }
+
+  /* ── MODAL — Stardew-style dialog ────────── */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(46,14,21,0.55);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    z-index: 900;
+    display: none;
+    align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal {
+    background: var(--cream);
+    border: 4px solid var(--burgundy);
+    width: 100%; max-width: 480px;
+    max-height: 90vh; overflow-y: auto;
+    padding: 28px;
+    box-shadow:
+      0 0 0 4px var(--cream),
+      0 0 0 7px var(--burgundy),
+      8px 12px 0 rgba(46,14,21,0.25);
+    position: relative;
+  }
+  .modal h2 {
+    font-family: var(--pixel-font);
+    font-size: 1.5rem; font-weight: 700;
+    margin-bottom: 4px; color: var(--burgundy);
+    text-shadow: 2px 2px 0 var(--soft-pink);
+  }
+  .modal h2 em { color: var(--burgundy-light); font-style: normal; }
+  .modal .subtitle {
+    font-size: 0.78rem; color: var(--text-muted);
+    margin-bottom: 22px;
+  }
+  .form-row {
+    display: flex; flex-direction: column; gap: 6px;
+    margin-bottom: 14px;
+  }
+  .form-row label {
+    font-family: var(--pixel-font);
+    font-size: 0.82rem;
+    color: var(--burgundy); font-weight: 600;
+  }
+  .form-row input,
+  .form-row textarea,
+  .form-row select {
+    background: white;
+    border: 2px solid var(--burgundy);
+    color: var(--text);
+    font-family: var(--body-font);
+    font-size: 0.92rem;
+    padding: 9px 12px;
+    outline: none;
+    transition: box-shadow 0.1s;
+  }
+  .form-row input:focus,
+  .form-row textarea:focus,
+  .form-row select:focus {
+    box-shadow: 0 0 0 3px var(--soft-pink);
+  }
+  .form-row textarea { resize: vertical; min-height: 80px; font-family: inherit; }
+  .photo-upload-row {
+    display: flex; align-items: center; gap: 12px;
+    flex-wrap: wrap;
+  }
+  .photo-preview-mini {
+    width: 60px; height: 60px;
+    background: var(--pink-tint);
+    border: 2px solid var(--burgundy);
+    box-shadow: 2px 2px 0 var(--burgundy-dark);
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .photo-preview-mini img { width: 100%; height: 100%; object-fit: cover; }
+  .photo-preview-mini.empty::after {
+    content: '📸';
+    display: flex; align-items: center; justify-content: center;
+    height: 100%; width: 100%;
+    font-size: 1.1rem;
+    opacity: 0.5;
+  }
+  .coords-display {
+    background: var(--pink-tint);
+    border: 2px solid var(--burgundy);
+    padding: 4px 8px;
+    font-family: monospace; font-size: 0.78rem;
+    color: var(--burgundy);
+    display: inline-block;
+  }
+  .modal-actions {
+    display: flex; gap: 10px; margin-top: 22px;
+    justify-content: flex-end;
+  }
+  .btn {
+    background: var(--cream);
+    border: 2px solid var(--burgundy);
+    box-shadow: 0 3px 0 var(--burgundy-dark);
+    color: var(--burgundy);
+    font-family: var(--pixel-font);
+    font-size: 0.85rem; font-weight: 600;
+    padding: 10px 18px;
+    cursor: pointer;
+    transition: transform 0.06s, box-shadow 0.06s;
+  }
+  .btn:hover { background: var(--pink-tint); }
+  .btn:active { transform: translateY(3px); box-shadow: 0 0 0 var(--burgundy-dark); }
+  .btn.primary {
+    background: var(--burgundy);
+    color: var(--cream);
+  }
+  .btn.primary:hover { background: var(--burgundy-dark); }
+  .btn.small { padding: 7px 12px; font-size: 0.74rem; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* ── LIST OVERLAY ────────────────────────────── */
+  #list-overlay {
+    position: fixed; top: 60px; left: 0;
+    width: 100%; height: calc(100% - 60px);
+    background: rgba(250,238,222,0.97);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    z-index: 800;
+    display: none; flex-direction: column;
+    overflow: hidden;
+  }
+  #list-overlay.show { display: flex; }
+  .list-header {
+    padding: 22px 28px 16px;
+    border-bottom: 3px solid var(--burgundy);
+    display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .list-header h2 {
+    font-family: var(--pixel-font);
+    font-size: 1.55rem; font-weight: 700;
+    color: var(--burgundy);
+    text-shadow: 2px 2px 0 var(--soft-pink);
+  }
+  .list-close {
+    background: var(--cream);
+    border: 2px solid var(--burgundy);
+    box-shadow: 0 3px 0 var(--burgundy-dark);
+    color: var(--burgundy);
+    cursor: pointer;
+    width: 36px; height: 36px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: inherit;
+    font-size: 1rem;
+  }
+  .list-close:active { transform: translateY(3px); box-shadow: 0 0 0; }
+  .list-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 2px;
+    background: var(--burgundy);
+    overflow-y: auto; flex: 1;
+    padding: 2px;
+  }
+  .list-item {
+    background: var(--cream);
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: background 0.12s;
+    display: flex; align-items: center; gap: 14px;
+  }
+  .list-item:hover { background: var(--pink-tint); }
+  .list-thumb {
+    width: 56px; height: 56px;
+    background: var(--pink-tint);
+    border: 2px solid var(--burgundy);
+    box-shadow: 2px 2px 0 var(--burgundy-dark);
+    flex-shrink: 0;
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.4rem;
+  }
+  .list-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .list-name {
+    font-family: var(--pixel-font);
+    font-size: 1.1rem; font-weight: 600;
+    color: var(--burgundy);
+    margin-bottom: 3px;
+    line-height: 1.2;
+  }
+  .list-area {
+    font-size: 0.72rem; color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+
+  /* ── TOAST ───────────────────────────────────── */
+  #toast {
+    position: fixed; top: 80px; left: 50%;
+    transform: translateX(-50%);
+    background: var(--burgundy); color: var(--cream);
+    border: 3px solid var(--burgundy-dark);
+    box-shadow: 0 4px 0 var(--burgundy-dark);
+    padding: 10px 18px;
+    font-family: var(--pixel-font);
+    font-size: 0.85rem; font-weight: 500;
+    z-index: 1500;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  #toast.show { opacity: 1; }
+  #toast.error { background: var(--danger); border-color: #7d1e15; box-shadow: 0 4px 0 #7d1e15; }
+
+  @media (max-width: 600px) {
+    #panel { width: 100%; }
+    header h1 { font-size: 1.2rem; }
+    .fab { font-size: 0.78rem; padding: 9px 14px; }
+    .photo-slot { height: 180px; }
+    .map-preview { height: 130px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><em>hawlie</em> things</h1>
+  <span class="header-count" id="count-pill">23 places</span>
+</header>
+
+<div id="map"></div>
+
+<div id="add-banner">
+  <span>📍 Click on the map to drop a pin</span>
+  <button id="add-banner-cancel">Cancel</button>
+</div>
+
+<div id="toast"></div>
+
+<!-- Side panel -->
+<div id="panel">
+  <button id="close-btn" aria-label="Close">✕</button>
+  <div class="panel-header">
+    <div class="panel-tag-row"><span id="p-tag-text">Restaurant</span></div>
+    <div class="panel-name" id="p-name">Place Name</div>
+    <div class="panel-area" id="p-area">Area</div>
+  </div>
+  <div class="panel-body">
+
+    <!-- Photo slot -->
+    <div class="photo-slot" id="p-photo-slot">
+      <img id="p-photo-img" alt="" style="display:none;">
+      <div class="photo-empty" id="p-photo-empty">
+        <span class="photo-empty-icon">📸</span>
+        <span>No photo yet</span>
+        <div class="photo-empty-actions">
+          <button class="photo-empty-action" id="p-photo-upload-empty">📁 Upload</button>
+          <button class="photo-empty-action" id="p-photo-fetch-empty">🪄 Fetch from link</button>
+        </div>
+      </div>
+      <div class="photo-actions">
+        <button class="photo-action-btn" id="p-photo-edit">Change</button>
+        <button class="photo-action-btn danger" id="p-photo-remove">Remove</button>
+      </div>
+      <div class="photo-loading hidden" id="p-photo-loading">
+        <div class="spinner"></div>
+        <span>Fetching photo…</span>
+      </div>
+      <input type="file" id="p-photo-input" accept="image/*" style="display:none;">
+    </div>
+
+    <!-- Google Maps preview -->
+    <div class="map-preview">
+      <iframe id="p-mapframe" loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+    </div>
+
+    <div><span class="panel-type-pill" id="p-type"><span id="p-type-emoji">🍽️</span><span id="p-type-text">Type</span></span></div>
+    <div class="panel-address">
+      <span class="icon">📍</span>
+      <span class="addr-text" id="p-address">Address</span>
+    </div>
+    <p class="panel-bio" id="p-bio">Bio</p>
+    <div class="button-group">
+      <a class="panel-link" id="p-link" href="#" target="_blank" rel="noopener">
+        <span id="p-link-text">Visit</span> →
+      </a>
+      <a class="panel-link secondary" id="p-gmaps" href="#" target="_blank" rel="noopener">
+        📸 Google Maps
+      </a>
+    </div>
+    <button class="panel-delete" id="p-delete" style="display:none;">Delete this place</button>
+  </div>
+  <div class="panel-footer">
+    <div class="panel-nav-info"><strong id="p-idx">1</strong> of <span id="p-total">23</span></div>
+    <div class="nav-btns">
+      <button class="nav-btn" id="nav-prev">←</button>
+      <button class="nav-btn" id="nav-next">→</button>
+    </div>
+  </div>
+</div>
+
+<!-- FAB -->
+<div class="fab-row">
+  <button class="fab" id="list-btn">🗒 See all</button>
+  <button class="fab primary" id="add-btn">+ Add place</button>
+</div>
+
+<!-- Add modal -->
+<div class="modal-overlay" id="add-modal">
+  <div class="modal">
+    <h2>Add a <em>new place</em></h2>
+    <p class="subtitle">Pin: <span class="coords-display" id="new-coords">—</span></p>
+
+    <div class="form-row">
+      <label for="f-name">Name *</label>
+      <input type="text" id="f-name" placeholder="e.g. The Wolseley">
+    </div>
+
+    <div class="form-row">
+      <label for="f-link">Website or Instagram link</label>
+      <input type="url" id="f-link" placeholder="https://...">
+    </div>
+
+    <div class="form-row">
+      <label>Photo (optional)</label>
+      <div class="photo-upload-row">
+        <input type="file" id="f-photo" accept="image/*" style="display:none;">
+        <button type="button" class="btn small" id="f-photo-btn">📁 Upload</button>
+        <button type="button" class="btn small" id="f-photo-fetch">🪄 Fetch from link</button>
+        <div class="photo-preview-mini empty" id="f-photo-preview"></div>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <label for="f-type">Type</label>
+      <select id="f-type"></select>
+    </div>
+
+    <div class="form-row">
+      <label for="f-area">Area / Neighbourhood</label>
+      <input type="text" id="f-area" placeholder="e.g. Mayfair">
+    </div>
+    <div class="form-row">
+      <label for="f-address">Address</label>
+      <input type="text" id="f-address" placeholder="e.g. 160 Piccadilly, W1J 9EB">
+    </div>
+    <div class="form-row">
+      <label for="f-bio">Description / mini bio</label>
+      <textarea id="f-bio" placeholder="Why do you love this place?"></textarea>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn" id="modal-cancel">Cancel</button>
+      <button class="btn primary" id="modal-save">Save place</button>
+    </div>
+  </div>
+</div>
+
+<!-- List overlay -->
+<div id="list-overlay">
+  <div class="list-header">
+    <h2 id="list-title">All places</h2>
+    <button class="list-close" id="list-close">✕</button>
+  </div>
+  <div class="list-grid" id="list-grid"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+'use strict';
+
+// ── TYPE → EMOJI ──────────────────────────────
+const TYPE_EMOJI = {
+  'Restaurant': '🍽️', 'Café': '☕', 'Cocktail Bar': '🍸',
+  'Wine Bar': '🍷', 'Pub': '🍺', 'Bakery': '🥐', 'BBQ': '🍖',
+  'Sushi / Omakase': '🍣', 'Pizza': '🍕', 'Sandwich': '🥪',
+  'Pie & Mash': '🥧', 'Dumplings': '🥟', 'Asian': '🍜',
+  'Dessert': '🍰', 'Food Market': '🥖', 'Wellness': '🧖',
+  'Other': '🥰',
+  // Backward-compat
+  'Bar': '🍸', 'Bar & Desserts': '🍰', 'Restaurant & Bar': '🍽️', 'Café & Bistro': '☕'
+};
+const TYPE_LIST = ['Restaurant','Café','Cocktail Bar','Wine Bar','Pub','Bakery','BBQ','Sushi / Omakase','Pizza','Sandwich','Pie & Mash','Dumplings','Asian','Dessert','Food Market','Wellness','Other'];
+function getEmoji(p) { return TYPE_EMOJI[p.type] || '🥰'; }
+
+// ── DEFAULT PLACES ────────────────────────────
+const DEFAULT_PLACES = [
+  { uid:"d-0", name:"Cue Point (Afghan Texan BBQ)", area:"White City", address:"41 Bramley Rd, W10 6SZ", type:"BBQ", bio:"UK's first inclusive smokehouse fusing Afghan flavours with Texas BBQ. Slow-smoked wagyu brisket, Afghan-spiced lamb, and nacos (Afghan naan tacos) — all halal. Founded by Mursal Saiq and Josh Moroney, with a social mission of supporting refugees into hospitality.", link:"https://www.instagram.com/cuepointldn/", lat:51.5153, lng:-0.2100 },
+  { uid:"d-1", name:"Maison du Sandwich", area:"Brixton", address:"Unit 9, 426 Brixton Road, SW9 7AY", type:"Sandwich", bio:"A French-inspired sandwich spot with a cult following in Brixton. Creative, generously filled sandwiches made with quality ingredients — a little slice of Paris tucked into a South London market.", link:"https://www.instagram.com/p/DXhB00oiFoH/", lat:51.4657, lng:-0.1138 },
+  { uid:"d-2", name:"Maureen's Brixton Kitchen", area:"Brixton", address:"52 Railton Road, SE24 0LF", type:"BBQ", bio:"A legendary backyard kitchen serving some of London's finest Jamaican food. Look for the jerk pans in the yard — smoky jerk chicken, tender curry goat and oxtail cooked with real love. An absolute hidden gem.", link:"https://www.instagram.com/p/DV_fk_WgrLl/", lat:51.4588, lng:-0.1097 },
+  { uid:"d-3", name:"Rooftop Saunas", area:"Brixton", address:"International House, 6 Canterbury Crescent, SW9 7QD", type:"Wellness", bio:"Private sauna and cold plunge pods perched 11 storeys above Brixton with panoramic London skyline views. Book a private cabin for hot-cold contrast therapy, complete with waterfall buckets and a cool-down minibar.", link:"https://www.instagram.com/p/DXHce9JDLWW/", lat:51.4614, lng:-0.1150 },
+  { uid:"d-4", name:"Bacchanalia", area:"Mayfair", address:"1 Mount Street, W1K 2TE", type:"Restaurant", bio:"A spectacular theatrical Mediterranean restaurant by the Caprice Collection. Towering sculptures, lush maximalist decor, and bold flavours — one of Mayfair's most jaw-dropping dining rooms. Dress up.", link:"https://www.instagram.com/p/DT-V8cnDXYT/", lat:51.5086, lng:-0.1504 },
+  { uid:"d-5", name:"Maggie Jones", area:"Kensington", address:"6 Old Court Place, W8 4PL", type:"Restaurant", bio:"A beloved Kensington institution since 1964, named after the pseudonym Princess Margaret used when booking. Candlelit and country-style with log fires, hearty British food and utterly timeless charm.", link:"https://www.instagram.com/maggiejonesrestaurant/", lat:51.5005, lng:-0.1935 },
+  { uid:"d-6", name:"Equal Parts", area:"Hackney", address:"245 Hackney Road, E2 8NA", type:"Cocktail Bar", bio:"Award-winning cocktail bar in a Grade II listed building on Hackney Road. Rotating menus spotlight agave spirits and unusual fortified wines, paired with rare records spanning Afro, Psych and Caribbean sounds. 2025's One to Watch.", link:"https://www.equalpartslondon.com/", lat:51.5309, lng:-0.0689 },
+  { uid:"d-7", name:"SOMA", area:"Soho", address:"14 Denman Street, W1D 7HJ", type:"Cocktail Bar", bio:"Award-winning underground speakeasy from the Kricket team, open until 3am. Indian-inspired cocktails served across a 9-metre stainless steel bar. Enter through the unmarked door on Denman Street and descend into something special.", link:"https://soma.london/soho/", lat:51.5102, lng:-0.1352 },
+  { uid:"d-8", name:"Bar Kinky at Kinkally", area:"Fitzrovia", address:"43 Charlotte Street, W1T 1RS", type:"Dumplings", bio:"Upstairs, Kinkally (Michelin-listed) serves modern Georgian khinkali dumplings with inventive fillings. Downstairs, Bar Kinky is a moody speakeasy with cocktails measured by weight, frozen grapes as ice, and techno on the speakers.", link:"https://www.kinkally.co.uk/", lat:51.5200, lng:-0.1352 },
+  { uid:"d-9", name:"Bar Lina", area:"Shoreditch", address:"180-182 Shoreditch High St, E1 6HY", type:"Wine Bar", bio:"Italian aperitivo bar hidden in a Victorian bank vault below Lina Stores. A monolithic marble bar, dark-red finishes and an expertly curated Italian spirits list — Italian design from the late 60s to 80s, brought to life in East London.", link:"https://www.barlina.co.uk/shoreditch", lat:51.5236, lng:-0.0779 },
+  { uid:"d-10", name:"Basement Sate", area:"Soho", address:"8 Broadwick Street, W1F 8HW", type:"Dessert", bio:"A subterranean den entirely dedicated to the pairing of cocktails and desserts. Chocolate fondant with aged rum. Passionfruit tart with a sour. One of Soho's most unique and indulgent evenings out.", link:"https://www.basementsate.com/", lat:51.5131, lng:-0.1356 },
+  { uid:"d-11", name:"Below Stone Nest", area:"Soho", address:"136 Shaftesbury Avenue, WC2H 8HD", type:"Cocktail Bar", bio:"An underground cocktail bar beneath Stone Nest, a converted Victorian church in the heart of the West End. Atmospheric, intimate and serving inventive cocktails in a space that oozes genuine character.", link:"https://www.stonenest.org/below-stone-nest", lat:51.5152, lng:-0.1312 },
+  { uid:"d-12", name:"Red Room at The Connaught", area:"Mayfair", address:"Carlos Place, W1K 2AL", type:"Cocktail Bar", bio:"The glamorous bar at one of London's most storied five-star hotels. The Red Room combines legendary Connaught service with an intimate, opulent cocktail experience. A Mayfair treat.", link:"https://www.maybourne.com/en/hotels/the-connaught/restaurants-bars/red-room", lat:51.5101, lng:-0.1487 },
+  { uid:"d-13", name:"Cahoots", area:"Carnaby", address:"13 Kingly Court, W1B 5PW", type:"Cocktail Bar", bio:"A 1940s-themed speakeasy inside a former WWII underground station. Vintage train carriages, swing music, prohibition-era cocktails and fancy dress encouraged. A full theatrical experience every single night.", link:"https://www.cahoots.co.uk/", lat:51.5126, lng:-0.1393 },
+  { uid:"d-14", name:"The Glade at Sketch", area:"Mayfair", address:"9 Conduit Street, W1S 2XG", type:"Restaurant", bio:"The enchanted-forest dining room inside legendary Sketch. Hand-painted floor-to-ceiling wallpaper, woodland creatures frozen mid-flight and whimsical lighting that makes every visit feel like stepping into a fairytale.", link:"https://sketch.london/", lat:51.5129, lng:-0.1428 },
+  { uid:"d-15", name:"Table at 464", area:"Dalston", address:"464 Kingsland Road, E8 4AE", type:"Wine Bar", bio:"A handcrafted, moody wine bar on Dalston's Kingsland Road, built from scratch by chef-owner Ernesto. Seasonal small plates, natural wines and Michelin-level flavours without the Michelin price tag. Very Dalston.", link:"https://table464.com/", lat:51.5458, lng:-0.0771 },
+  { uid:"d-16", name:"Shanghai Me / Bund", area:"Mayfair", address:"28th Floor, Hilton on Park Lane, W1K 1BE", type:"Asian", bio:"Pan-Asian restaurant and Bund Lounge on the 28th floor of the London Hilton. Sweeping Hyde Park views, 1930s Art Deco Shanghai decor, foie gras dim sum and zodiac-themed cocktails that flow until 4am on weekends.", link:"https://shanghaime-london.com/", lat:51.5032, lng:-0.1536 },
+  { uid:"d-17", name:"The Coral Room", area:"Bloomsbury", address:"16-22 Great Russell Street, WC1B 3NN", type:"Cocktail Bar", bio:"Award-winning cocktail bar in the Bloomsbury Hotel, wrapped in warm coral tones that make it one of London's most photographed interiors. Just steps from the British Museum — a civilised spot for a pre-culture drink.", link:"https://www.thecoralroom.co.uk/", lat:51.5185, lng:-0.1272 },
+  { uid:"d-18", name:"Little Georgia", area:"Islington", address:"14 Barnsbury Road, N1 0HB", type:"Dumplings", bio:"London's most beloved Georgian restaurant, cooking classic khachapuri, khinkali dumplings and walnut dishes with genuine authenticity. Soviet-era posters, Georgian wines by the glass and a lively, warm atmosphere.", link:"https://littlegeorgia.co.uk/", lat:51.5362, lng:-0.1086 },
+  { uid:"d-19", name:"Swift", area:"Soho", address:"12 Old Compton Street, W1D 4TQ", type:"Cocktail Bar", bio:"A two-floor cocktail institution on Old Compton Street. The upstairs bar is bright and buzzy for a quick drink; downstairs is dimly lit and intimate for a long evening. One of Soho's finest, full stop.", link:"https://www.barswift.com/", lat:51.5131, lng:-0.1334 },
+  { uid:"d-20", name:"Chez Antoinette", area:"Covent Garden", address:"30 Henrietta Street, WC2E 8NA", type:"Bakery", bio:"A proper slice of Paris in the heart of Covent Garden. Buttery croissants, silky crêpes, charcuterie and classic bistro dishes served with Gallic charm in a warmly lit, pretty space. Très bon.", link:"https://www.chezantoinette.co.uk/covent-garden/", lat:51.5117, lng:-0.1234 },
+  { uid:"d-21", name:"Mercato Metropolitano", area:"Elephant & Castle", address:"42 Newington Causeway, SE1 6DR", type:"Food Market", bio:"A vast community food market in a converted South London paper mill. Dozens of Italian street food traders, craft beer, sustainable produce and a buzzing atmosphere — a foodie destination unlike anything else in London.", link:"https://mercatometropolitano.com/", lat:51.4971, lng:-0.0993 },
+  { uid:"d-22", name:"Goddards at Greenwich", area:"Greenwich", address:"22 King William Walk, SE10 9HU", type:"Pie & Mash", bio:"A Greenwich institution serving traditional London pie, mash and liquor since 1890. A true taste of old London — stewed eels, jellied eels, double pie and mash — just steps from the Cutty Sark and the Greenwich meridian.", link:"https://goddardsatgreenwich.co.uk/", lat:51.4815, lng:-0.0085 }
+];
+DEFAULT_PLACES.forEach(p => p.isUser = false);
+
+// ── STATE ─────────────────────────────────────
+const PLACES_KEY = 'hawlie-things-places';
+const PHOTO_PREFIX = 'hawlie-photo:';
+let USER_PLACES = [];
+let ALL_PLACES = [];
+let markersByUid = {};
+let activeUid = null;
+let isAddingMode = false;
+let pendingCoords = null;
+let pendingPhotoData = null;
+const photoCache = {};
+const HAS_WS = typeof window.storage !== 'undefined';
+
+// ── TOAST ─────────────────────────────────────
+let toastTimer;
+function toast(msg, isError = false) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.toggle('error', isError);
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// ── STORAGE ───────────────────────────────────
+async function loadUserPlaces() {
+  try {
+    if (HAS_WS) {
+      const result = await window.storage.get(PLACES_KEY);
+      if (result && result.value) {
+        const parsed = JSON.parse(result.value);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } else {
+      const raw = localStorage.getItem(PLACES_KEY);
+      if (raw) { const p = JSON.parse(raw); if (Array.isArray(p)) return p; }
+    }
+  } catch(e) {}
+  return [];
+}
+async function saveUserPlaces() {
+  try {
+    if (HAS_WS) await window.storage.set(PLACES_KEY, JSON.stringify(USER_PLACES));
+    else localStorage.setItem(PLACES_KEY, JSON.stringify(USER_PLACES));
+  } catch(e) { console.error(e); toast("Couldn't save place", true); }
+}
+async function loadAllPhotos() {
+  try {
+    if (HAS_WS) {
+      const result = await window.storage.list(PHOTO_PREFIX);
+      if (result && result.keys) {
+        for (const key of result.keys) {
+          try {
+            const r = await window.storage.get(key);
+            if (r && r.value) photoCache[key.replace(PHOTO_PREFIX, '')] = r.value;
+          } catch(e) {}
+        }
+      }
+    } else {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith(PHOTO_PREFIX)) {
+          photoCache[key.replace(PHOTO_PREFIX,'')] = localStorage.getItem(key);
+        }
+      }
+    }
+  } catch(e) { console.error(e); }
+}
+async function setPhotoStorage(uid, dataUrl) {
+  try {
+    if (HAS_WS) await window.storage.set(PHOTO_PREFIX + uid, dataUrl);
+    else localStorage.setItem(PHOTO_PREFIX + uid, dataUrl);
+    photoCache[uid] = dataUrl;
+    return true;
+  } catch(e) {
+    console.error(e);
+    toast("Photo too large or storage full", true);
+    return false;
+  }
+}
+async function deletePhotoStorage(uid) {
+  try {
+    if (HAS_WS) await window.storage.delete(PHOTO_PREFIX + uid);
+    else localStorage.removeItem(PHOTO_PREFIX + uid);
+    delete photoCache[uid];
+  } catch(e) {}
+}
+function getPhoto(uid) { return photoCache[uid] || null; }
+
+// ── IMAGE PROCESSING ──────────────────────────
+function compressImage(file, maxWidth = 900, quality = 0.7) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width);
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        try { resolve(canvas.toDataURL('image/jpeg', quality)); }
+        catch(err) { reject(err); }
+      };
+      img.onerror = () => reject(new Error('Image load failed'));
+      img.src = e.target.result;
+    };
+    reader.onerror = () => reject(new Error('File read failed'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function blobToCompressed(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 900;
+        const scale = Math.min(1, maxW / img.width);
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        try { resolve(canvas.toDataURL('image/jpeg', 0.7)); }
+        catch(err) { reject(err); }
+      };
+      img.onerror = () => reject(new Error('Image load failed'));
+      img.src = e.target.result;
+    };
+    reader.onerror = () => reject(new Error('Read failed'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+// ── AUTO-FETCH PHOTO via Microlink ───────────
+async function autoFetchPhoto(url) {
+  if (!url || !url.match(/^https?:\/\//)) {
+    throw new Error('No valid link to fetch from');
+  }
+  // Step 1: Get metadata to confirm there's a photo
+  const metaUrl = 'https://api.microlink.io/?url=' + encodeURIComponent(url);
+  const metaRes = await fetch(metaUrl);
+  if (!metaRes.ok) throw new Error('Network error — try again');
+  const meta = await metaRes.json();
+  if (meta.status !== 'success') {
+    throw new Error('Could not read that page (it may block scraping)');
+  }
+  if (!meta.data || !meta.data.image || !meta.data.image.url) {
+    throw new Error('No photo found on that page');
+  }
+  // Step 2: Fetch image via Microlink's CORS-friendly proxy
+  const imgUrl = 'https://api.microlink.io/?url=' + encodeURIComponent(url) + '&embed=image.url';
+  const imgRes = await fetch(imgUrl);
+  if (!imgRes.ok) throw new Error('Could not download photo');
+  const blob = await imgRes.blob();
+  if (!blob.type.startsWith('image/')) {
+    throw new Error('Did not receive an image');
+  }
+  return await blobToCompressed(blob);
+}
+
+// ── MAP ───────────────────────────────────────
+const map = L.map('map', { center: [51.510, -0.118], zoom: 12, zoomControl: true });
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; OpenStreetMap &copy; CARTO',
+  subdomains: 'abcd', maxZoom: 19
+}).addTo(map);
+
+// ── PLACES + MARKERS ──────────────────────────
+function rebuildAllPlaces() {
+  USER_PLACES.forEach(p => p.isUser = true);
+  ALL_PLACES = [...DEFAULT_PLACES, ...USER_PLACES];
+  document.getElementById('count-pill').textContent =
+    ALL_PLACES.length + ' place' + (ALL_PLACES.length === 1 ? '' : 's');
+  document.getElementById('p-total').textContent = ALL_PLACES.length;
+}
+
+function rebuildMarkers() {
+  Object.values(markersByUid).forEach(m => map.removeLayer(m));
+  markersByUid = {};
+  ALL_PLACES.forEach(place => {
+    const icon = L.divIcon({
+      className: '',
+      html: '<div class="emoji-marker">' + getEmoji(place) + '</div>',
+      iconSize: [40, 40], iconAnchor: [20, 20]
+    });
+    const marker = L.marker([place.lat, place.lng], { icon }).addTo(map);
+    marker.on('click', (e) => {
+      L.DomEvent.stopPropagation(e);
+      if (!isAddingMode) openPanel(place.uid);
+    });
+    markersByUid[place.uid] = marker;
+  });
+}
+
+function setActiveMarker(uid) {
+  Object.values(markersByUid).forEach(m => {
+    const el = m.getElement();
+    if (el) { const c = el.querySelector('.emoji-marker'); if (c) c.classList.remove('active'); }
+  });
+  if (uid && markersByUid[uid]) {
+    const el = markersByUid[uid].getElement();
+    if (el) { const c = el.querySelector('.emoji-marker'); if (c) c.classList.add('active'); }
+  }
+}
+
+// ── PANEL ─────────────────────────────────────
+const panel = document.getElementById('panel');
+const mapFrame = document.getElementById('p-mapframe');
+const photoSlot = document.getElementById('p-photo-slot');
+const photoImg = document.getElementById('p-photo-img');
+const photoEmpty = document.getElementById('p-photo-empty');
+const photoInput = document.getElementById('p-photo-input');
+const photoLoading = document.getElementById('p-photo-loading');
+
+function buildGmapsQuery(p) {
+  const parts = [p.name];
+  if (p.address) parts.push(p.address);
+  parts.push('London');
+  return encodeURIComponent(parts.join(', '));
+}
+
+function updatePhotoSlot(uid) {
+  const photo = getPhoto(uid);
+  if (photo) {
+    photoImg.src = photo;
+    photoImg.style.display = 'block';
+    photoEmpty.style.display = 'none';
+    photoSlot.classList.add('has-photo');
+  } else {
+    photoImg.style.display = 'none';
+    photoImg.src = '';
+    photoEmpty.style.display = 'flex';
+    photoSlot.classList.remove('has-photo');
+  }
+}
+
+function openPanel(uid) {
+  const place = ALL_PLACES.find(p => p.uid === uid);
+  if (!place) return;
+  activeUid = uid;
+
+  document.getElementById('p-tag-text').textContent = place.type || 'Place';
+  document.getElementById('p-name').textContent = place.name;
+  document.getElementById('p-area').textContent = '📍 ' + (place.area || '');
+  document.getElementById('p-type-emoji').textContent = getEmoji(place);
+  document.getElementById('p-type-text').textContent = place.type || 'Place';
+  document.getElementById('p-address').textContent = place.address || '(No address provided)';
+  document.getElementById('p-bio').textContent = place.bio || 'No description yet.';
+
+  updatePhotoSlot(uid);
+  photoLoading.classList.add('hidden');
+
+  const q = buildGmapsQuery(place);
+  mapFrame.src = 'https://maps.google.com/maps?q=' + q + '&z=17&output=embed';
+  document.getElementById('p-gmaps').href = 'https://www.google.com/maps/search/?api=1&query=' + q;
+
+  const linkEl = document.getElementById('p-link');
+  if (place.link && place.link.trim()) {
+    linkEl.href = place.link;
+    linkEl.style.display = 'inline-flex';
+    document.getElementById('p-link-text').textContent =
+      place.link.includes('instagram') ? 'Instagram' : 'Website';
+  } else { linkEl.style.display = 'none'; }
+
+  const idx = ALL_PLACES.findIndex(p => p.uid === uid);
+  document.getElementById('p-idx').textContent = idx + 1;
+  document.getElementById('p-delete').style.display = place.isUser ? 'inline-block' : 'none';
+
+  setActiveMarker(uid);
+  panel.classList.add('open');
+  map.panTo([place.lat, place.lng], { animate: true, duration: 0.4 });
+  document.querySelector('.panel-body').scrollTop = 0;
+}
+
+function closePanel() {
+  panel.classList.remove('open');
+  activeUid = null;
+  setActiveMarker(null);
+  setTimeout(() => { if (!panel.classList.contains('open')) mapFrame.src = 'about:blank'; }, 400);
+}
+
+document.getElementById('close-btn').addEventListener('click', closePanel);
+document.getElementById('nav-prev').addEventListener('click', () => {
+  if (!activeUid) return;
+  const i = ALL_PLACES.findIndex(p => p.uid === activeUid);
+  openPanel(ALL_PLACES[(i - 1 + ALL_PLACES.length) % ALL_PLACES.length].uid);
+});
+document.getElementById('nav-next').addEventListener('click', () => {
+  if (!activeUid) return;
+  const i = ALL_PLACES.findIndex(p => p.uid === activeUid);
+  openPanel(ALL_PLACES[(i + 1) % ALL_PLACES.length].uid);
+});
+
+document.getElementById('p-delete').addEventListener('click', async () => {
+  if (!activeUid) return;
+  const p = ALL_PLACES.find(x => x.uid === activeUid);
+  if (!p || !confirm('Remove "' + p.name + '"?')) return;
+  await deletePhotoStorage(activeUid);
+  USER_PLACES = USER_PLACES.filter(x => x.uid !== activeUid);
+  await saveUserPlaces();
+  rebuildAllPlaces(); rebuildMarkers(); rebuildList();
+  closePanel();
+});
+
+// Panel photo actions
+document.getElementById('p-photo-upload-empty').addEventListener('click', (e) => {
+  e.stopPropagation();
+  photoInput.click();
+});
+document.getElementById('p-photo-fetch-empty').addEventListener('click', async (e) => {
+  e.stopPropagation();
+  await handleAutoFetchInPanel();
+});
+document.getElementById('p-photo-edit').addEventListener('click', (e) => {
+  e.stopPropagation();
+  photoInput.click();
+});
+document.getElementById('p-photo-remove').addEventListener('click', async (e) => {
+  e.stopPropagation();
+  if (!activeUid || !confirm('Remove photo?')) return;
+  await deletePhotoStorage(activeUid);
+  updatePhotoSlot(activeUid);
+  rebuildList();
+});
+photoInput.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file || !activeUid) return;
+  try {
+    const dataUrl = await compressImage(file);
+    const ok = await setPhotoStorage(activeUid, dataUrl);
+    if (ok) { updatePhotoSlot(activeUid); rebuildList(); toast('Photo saved'); }
+  } catch(err) { toast("Couldn't process that image", true); }
+  photoInput.value = '';
+});
+
+async function handleAutoFetchInPanel() {
+  if (!activeUid) return;
+  const place = ALL_PLACES.find(p => p.uid === activeUid);
+  if (!place) return;
+  if (!place.link || !place.link.match(/^https?:\/\//)) {
+    toast('No link to fetch from', true);
+    return;
+  }
+  photoLoading.classList.remove('hidden');
+  try {
+    const dataUrl = await autoFetchPhoto(place.link);
+    const ok = await setPhotoStorage(activeUid, dataUrl);
+    if (ok) { updatePhotoSlot(activeUid); rebuildList(); toast('Photo fetched ✨'); }
+  } catch(err) {
+    toast(err.message || 'Could not fetch photo', true);
+  } finally {
+    photoLoading.classList.add('hidden');
+  }
+}
+
+// ── MAP CLICK ─────────────────────────────────
+map.on('click', (e) => {
+  if (isAddingMode) handleMapClickForAdd(e);
+  else closePanel();
+});
+
+// ── ADD FLOW ──────────────────────────────────
+function startAddFlow() {
+  isAddingMode = true;
+  document.getElementById('add-banner').classList.add('show');
+  document.getElementById('map').classList.add('adding');
+  closePanel();
+}
+function cancelAddFlow() {
+  isAddingMode = false;
+  document.getElementById('add-banner').classList.remove('show');
+  document.getElementById('map').classList.remove('adding');
+  pendingCoords = null;
+}
+document.getElementById('add-btn').addEventListener('click', startAddFlow);
+document.getElementById('add-banner-cancel').addEventListener('click', cancelAddFlow);
+
+function handleMapClickForAdd(e) {
+  pendingCoords = { lat: e.latlng.lat, lng: e.latlng.lng };
+  isAddingMode = false;
+  document.getElementById('add-banner').classList.remove('show');
+  document.getElementById('map').classList.remove('adding');
+  openAddModal();
+}
+
+// Build type dropdown
+const typeSelect = document.getElementById('f-type');
+TYPE_LIST.forEach(t => {
+  const opt = document.createElement('option');
+  opt.value = t;
+  opt.textContent = TYPE_EMOJI[t] + '  ' + t;
+  typeSelect.appendChild(opt);
+});
+
+function openAddModal() {
+  document.getElementById('new-coords').textContent =
+    pendingCoords.lat.toFixed(5) + ', ' + pendingCoords.lng.toFixed(5);
+  ['f-name','f-area','f-address','f-bio','f-link'].forEach(id =>
+    document.getElementById(id).value = '');
+  document.getElementById('f-type').value = 'Restaurant';
+  document.getElementById('f-photo').value = '';
+  pendingPhotoData = null;
+  const preview = document.getElementById('f-photo-preview');
+  preview.innerHTML = '';
+  preview.classList.add('empty');
+  document.getElementById('add-modal').classList.add('show');
+  setTimeout(() => document.getElementById('f-name').focus(), 100);
+}
+function closeAddModal() {
+  document.getElementById('add-modal').classList.remove('show');
+  pendingCoords = null;
+  pendingPhotoData = null;
+}
+document.getElementById('modal-cancel').addEventListener('click', closeAddModal);
+
+document.getElementById('f-photo-btn').addEventListener('click', () => {
+  document.getElementById('f-photo').click();
+});
+document.getElementById('f-photo').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const dataUrl = await compressImage(file);
+    pendingPhotoData = dataUrl;
+    const preview = document.getElementById('f-photo-preview');
+    preview.classList.remove('empty');
+    preview.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = dataUrl;
+    preview.appendChild(img);
+  } catch(err) { toast("Couldn't process image", true); }
+});
+
+document.getElementById('f-photo-fetch').addEventListener('click', async () => {
+  const url = document.getElementById('f-link').value.trim();
+  if (!url) { toast('Enter a link first', true); return; }
+  const btn = document.getElementById('f-photo-fetch');
+  const original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Fetching…';
+  try {
+    const dataUrl = await autoFetchPhoto(url);
+    pendingPhotoData = dataUrl;
+    const preview = document.getElementById('f-photo-preview');
+    preview.classList.remove('empty');
+    preview.innerHTML = '';
+    const img = document.createElement('img');
+    img.src = dataUrl;
+    preview.appendChild(img);
+    toast('Got it ✨');
+  } catch(err) {
+    toast(err.message || 'Could not fetch', true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = original;
+  }
+});
+
+document.getElementById('modal-save').addEventListener('click', async () => {
+  const name = document.getElementById('f-name').value.trim();
+  if (!name) { toast('Name required', true); document.getElementById('f-name').focus(); return; }
+  if (!pendingCoords) return;
+
+  const newPlace = {
+    uid: 'u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    name: name,
+    area: document.getElementById('f-area').value.trim() || '',
+    address: document.getElementById('f-address').value.trim() || '',
+    type: document.getElementById('f-type').value,
+    bio: document.getElementById('f-bio').value.trim() || '',
+    link: document.getElementById('f-link').value.trim() || '',
+    lat: pendingCoords.lat, lng: pendingCoords.lng,
+    isUser: true
+  };
+  USER_PLACES.push(newPlace);
+  await saveUserPlaces();
+  if (pendingPhotoData) await setPhotoStorage(newPlace.uid, pendingPhotoData);
+  rebuildAllPlaces(); rebuildMarkers(); rebuildList();
+  closeAddModal();
+  setTimeout(() => openPanel(newPlace.uid), 250);
+});
+
+// ── LIST ──────────────────────────────────────
+function rebuildList() {
+  const grid = document.getElementById('list-grid');
+  grid.innerHTML = '';
+  ALL_PLACES.forEach(p => {
+    const el = document.createElement('div');
+    el.className = 'list-item';
+    const thumb = document.createElement('div');
+    thumb.className = 'list-thumb';
+    const photo = getPhoto(p.uid);
+    if (photo) {
+      const img = document.createElement('img');
+      img.src = photo; img.alt = '';
+      thumb.appendChild(img);
+    } else {
+      thumb.textContent = getEmoji(p);
+    }
+    const info = document.createElement('div');
+    info.className = 'list-info';
+    const name = document.createElement('div');
+    name.className = 'list-name';
+    name.textContent = p.name;
+    const area = document.createElement('div');
+    area.className = 'list-area';
+    area.textContent = (p.area || '—') + ' · ' + (p.type || 'Place') + (p.isUser ? ' · ✨ added' : '');
+    info.appendChild(name); info.appendChild(area);
+    el.appendChild(thumb); el.appendChild(info);
+    el.addEventListener('click', () => {
+      document.getElementById('list-overlay').classList.remove('show');
+      openPanel(p.uid);
+    });
+    grid.appendChild(el);
+  });
+  document.getElementById('list-title').textContent = 'All ' + ALL_PLACES.length + ' places';
+}
+
+document.getElementById('list-btn').addEventListener('click', () => {
+  document.getElementById('list-overlay').classList.add('show');
+});
+document.getElementById('list-close').addEventListener('click', () => {
+  document.getElementById('list-overlay').classList.remove('show');
+});
+
+// ── INIT ──────────────────────────────────────
+(async function init() {
+  USER_PLACES = await loadUserPlaces();
+  await loadAllPhotos();
+  rebuildAllPlaces();
+  rebuildMarkers();
+  rebuildList();
+})();
+</script>
+</body>
+</html>
