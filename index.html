@@ -674,10 +674,7 @@
         📸 Google Maps
       </a>
     </div>
-    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
-      <button class="panel-delete" id="p-edit" style="display:none; border-color:var(--burgundy); color:var(--burgundy); box-shadow:0 4px 0 var(--burgundy-dark);">✏️ Edit place</button>
-      <button class="panel-delete" id="p-delete" style="display:none;">Delete this place</button>
-    </div>
+    <button class="panel-delete" id="p-delete" style="display:none;">Delete this place</button>
   </div>
   <div class="panel-footer">
     <div class="panel-nav-info"><strong id="p-idx">1</strong> of <span id="p-total">23</span></div>
@@ -695,8 +692,8 @@
 
 <div class="modal-overlay" id="add-modal">
   <div class="modal">
-    <h2 id="modal-title">Add a <em>new place</em></h2>
-    <p class="subtitle" id="modal-subtitle">Search an address or place name to locate it</p>
+    <h2>Add a <em>new place</em></h2>
+    <p class="subtitle">Search an address or place name to locate it</p>
 
     <div class="form-row">
       <label>Location *</label>
@@ -723,11 +720,8 @@
       <div class="link-row">
         <input type="url" id="f-link" placeholder="https://...">
       </div>
-      <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
-        <button type="button" class="btn small" id="f-autofill">✨ Auto-fill from link</button>
-        <button type="button" class="btn small" id="f-aigen">🤖 Generate description</button>
-      </div>
-      <span class="inline-hint">Auto-fill scrapes photo + text from a URL. Generate uses AI to write a description from the name/type (works even without a link).</span>
+      <button type="button" class="btn small" id="f-autofill" style="margin-top:6px; width:fit-content;">✨ Auto-fill description + photo</button>
+      <span class="inline-hint">Pulls from the website. Doesn't work for Instagram.</span>
     </div>
 
     <div class="form-row">
@@ -861,13 +855,6 @@ const DEFAULT_PLACES = [
 ];
 DEFAULT_PLACES.forEach(p => p.isUser = false);
 
-// ── SUPABASE CONFIG ───────────────────────
-// Replace these two values with your Supabase project URL and anon key.
-// Get them at: supabase.com → your project → Settings → API
-const SUPABASE_URL = 'YOUR_SUPABASE_URL';
-const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
-const USE_SUPABASE = SUPABASE_URL !== 'YOUR_SUPABASE_URL';
-
 // ── STATE ─────────────────────────────────
 const PLACES_KEY = 'hawlie-things-places';
 const PHOTO_PREFIX = 'hawlie-photo:';
@@ -875,13 +862,13 @@ const LOCATE_PREF = 'hawlie-locate-pref';
 let USER_PLACES = [];
 let ALL_PLACES = [];
 let markersByUid = {};
-let editingUid = null;
 let activeUid = null;
 let pinOnMapMode = false;
 let pendingCoords = null;
 let pendingPhotoData = null;
 let userMarker = null;
 const photoCache = {};
+const HAS_WS = typeof window.storage !== 'undefined';
 
 let toastTimer;
 function toast(msg, kind) {
@@ -894,105 +881,56 @@ function toast(msg, kind) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
 }
 
-// ── SUPABASE HELPERS ──────────────────────
-async function sbFetch(path, options = {}) {
-  const { headers: extra, ...opts } = options;
-  const res = await fetch(SUPABASE_URL + '/rest/v1' + path, {
-    ...opts,
-    headers: {
-      'apikey': SUPABASE_ANON_KEY,
-      'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
-      'Content-Type': 'application/json',
-      ...extra
-    }
-  });
-  if (!res.ok && res.status !== 406) throw new Error('Supabase error ' + res.status);
-  const text = await res.text();
-  return text ? JSON.parse(text) : null;
-}
-
-// ── STORAGE ───────────────────────────────
 async function loadUserPlaces() {
-  if (USE_SUPABASE) {
-    try {
-      const rows = await sbFetch('/places?select=uid,data&order=created_at.asc');
-      if (!Array.isArray(rows)) return [];
-      return rows.map(r => {
-        const place = { ...r.data };
-        if (place.photoData) { photoCache[place.uid] = place.photoData; delete place.photoData; }
-        return place;
-      });
-    } catch(e) { toast('Could not load from Supabase — check config', 'error'); return []; }
-  }
   try {
-    const raw = localStorage.getItem(PLACES_KEY);
-    if (raw) { const p = JSON.parse(raw); if (Array.isArray(p)) return p; }
+    if (HAS_WS) {
+      const r = await window.storage.get(PLACES_KEY);
+      if (r && r.value) { const p = JSON.parse(r.value); if (Array.isArray(p)) return p; }
+    } else {
+      const raw = localStorage.getItem(PLACES_KEY);
+      if (raw) { const p = JSON.parse(raw); if (Array.isArray(p)) return p; }
+    }
   } catch(e) {}
   return [];
 }
-
-async function savePlaceToStorage(place) {
-  const data = { ...place };
-  if (photoCache[place.uid]) data.photoData = photoCache[place.uid];
-  if (USE_SUPABASE) {
-    await sbFetch('/places', {
-      method: 'POST',
-      headers: { 'Prefer': 'resolution=merge-duplicates' },
-      body: JSON.stringify({ uid: place.uid, data })
-    });
-  } else {
-    localStorage.setItem(PLACES_KEY, JSON.stringify(USER_PLACES));
-  }
-}
-
-async function deletePlaceFromStorage(uid) {
-  if (USE_SUPABASE) {
-    await sbFetch('/places?uid=eq.' + uid, { method: 'DELETE' });
-  } else {
-    localStorage.removeItem(PHOTO_PREFIX + uid);
-    localStorage.setItem(PLACES_KEY, JSON.stringify(USER_PLACES.filter(p => p.uid !== uid)));
-  }
-}
-
 async function saveUserPlaces() {
-  if (USE_SUPABASE) {
-    for (const place of USER_PLACES) await savePlaceToStorage(place);
-  } else {
-    localStorage.setItem(PLACES_KEY, JSON.stringify(USER_PLACES));
-  }
-}
-
-async function loadAllPhotos() {
-  if (USE_SUPABASE) return; // photos loaded inline with places in loadUserPlaces
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith(PHOTO_PREFIX)) photoCache[k.replace(PHOTO_PREFIX,'')] = localStorage.getItem(k);
+    if (HAS_WS) await window.storage.set(PLACES_KEY, JSON.stringify(USER_PLACES));
+    else localStorage.setItem(PLACES_KEY, JSON.stringify(USER_PLACES));
+  } catch(e) { toast("Couldn't save place", 'error'); }
+}
+async function loadAllPhotos() {
+  try {
+    if (HAS_WS) {
+      const r = await window.storage.list(PHOTO_PREFIX);
+      if (r && r.keys) {
+        for (const k of r.keys) {
+          try { const rr = await window.storage.get(k); if (rr && rr.value) photoCache[k.replace(PHOTO_PREFIX,'')] = rr.value; } catch(e) {}
+        }
+      }
+    } else {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(PHOTO_PREFIX)) photoCache[k.replace(PHOTO_PREFIX,'')] = localStorage.getItem(k);
+      }
     }
   } catch(e) {}
 }
-
 async function setPhotoStorage(uid, dataUrl) {
-  photoCache[uid] = dataUrl;
-  if (USE_SUPABASE) {
-    const place = USER_PLACES.find(p => p.uid === uid);
-    if (place) { try { await savePlaceToStorage(place); } catch(e) { toast("Couldn't save photo", 'error'); return false; } }
+  try {
+    if (HAS_WS) await window.storage.set(PHOTO_PREFIX + uid, dataUrl);
+    else localStorage.setItem(PHOTO_PREFIX + uid, dataUrl);
+    photoCache[uid] = dataUrl;
     return true;
-  }
-  try { localStorage.setItem(PHOTO_PREFIX + uid, dataUrl); return true; }
-  catch(e) { toast('Photo too large or storage full', 'error'); return false; }
+  } catch(e) { toast("Photo too large or storage full", 'error'); return false; }
 }
-
 async function deletePhotoStorage(uid) {
-  delete photoCache[uid];
-  if (USE_SUPABASE) {
-    const place = USER_PLACES.find(p => p.uid === uid);
-    if (place) { try { await savePlaceToStorage(place); } catch(e) {} }
-    return;
-  }
-  localStorage.removeItem(PHOTO_PREFIX + uid);
+  try {
+    if (HAS_WS) await window.storage.delete(PHOTO_PREFIX + uid);
+    else localStorage.removeItem(PHOTO_PREFIX + uid);
+    delete photoCache[uid];
+  } catch(e) {}
 }
-
 function getPhoto(uid) { return photoCache[uid] || null; }
 
 function compressImage(file, maxWidth = 900, quality = 0.7) {
@@ -1245,7 +1183,6 @@ function openPanel(uid) {
   } else { linkEl.style.display = 'none'; }
   const idx = ALL_PLACES.findIndex(p => p.uid === uid);
   document.getElementById('p-idx').textContent = idx + 1;
-  document.getElementById('p-edit').style.display = place.isUser ? 'inline-block' : 'none';
   document.getElementById('p-delete').style.display = place.isUser ? 'inline-block' : 'none';
   setActiveMarker(uid);
   panel.classList.add('open');
@@ -1269,44 +1206,15 @@ document.getElementById('nav-next').addEventListener('click', () => {
   const i = ALL_PLACES.findIndex(p => p.uid === activeUid);
   openPanel(ALL_PLACES[(i + 1) % ALL_PLACES.length].uid);
 });
-document.getElementById('p-edit').addEventListener('click', () => {
-  if (!activeUid) return;
-  const place = ALL_PLACES.find(p => p.uid === activeUid);
-  if (!place || !place.isUser) return;
-  editingUid = activeUid;
-  resetForm();
-  f.name.value = place.name || '';
-  f.area.value = place.area || '';
-  f.link.value = place.link || '';
-  f.bio.value = place.bio || '';
-  f.type.value = place.type || 'Restaurant';
-  pendingCoords = { lat: place.lat, lng: place.lng };
-  showSelectedAddress(place.address || (place.lat.toFixed(4) + ', ' + place.lng.toFixed(4)));
-  const photo = getPhoto(place.uid);
-  if (photo) {
-    pendingPhotoData = photo;
-    f.photoPreview.classList.remove('empty');
-    f.photoPreview.innerHTML = '';
-    const img = document.createElement('img'); img.src = photo;
-    f.photoPreview.appendChild(img);
-  }
-  document.getElementById('modal-title').innerHTML = 'Edit <em>place</em>';
-  document.getElementById('modal-subtitle').textContent = 'Update the details below';
-  f.save.textContent = 'Save changes';
-  panel.classList.remove('open');
-  f.modal.classList.add('show');
-});
-
 document.getElementById('p-delete').addEventListener('click', async () => {
   if (!activeUid) return;
   const p = ALL_PLACES.find(x => x.uid === activeUid);
   if (!p || !confirm('Remove "' + p.name + '"?')) return;
-  const uid = activeUid;
-  closePanel();
-  USER_PLACES = USER_PLACES.filter(x => x.uid !== uid);
-  delete photoCache[uid];
-  await deletePlaceFromStorage(uid);
+  await deletePhotoStorage(activeUid);
+  USER_PLACES = USER_PLACES.filter(x => x.uid !== activeUid);
+  await saveUserPlaces();
   rebuildAllPlaces(); rebuildMarkers(); rebuildList();
+  closePanel();
 });
 
 document.getElementById('p-photo-upload-empty').addEventListener('click', (e) => { e.stopPropagation(); photoInput.click(); });
@@ -1486,10 +1394,6 @@ f.cancel.addEventListener('click', () => {
   pinOnMapMode = false;
   document.getElementById('add-banner').classList.remove('show');
   document.getElementById('map').classList.remove('adding');
-  editingUid = null;
-  document.getElementById('modal-title').innerHTML = 'Add a <em>new place</em>';
-  document.getElementById('modal-subtitle').textContent = 'Search an address or place name to locate it';
-  f.save.textContent = 'Save place';
 });
 f.photoBtn.addEventListener('click', () => f.photo.click());
 f.photo.addEventListener('change', async (e) => {
@@ -1528,32 +1432,13 @@ f.autofill.addEventListener('click', async () => {
   } catch(err) { toast(err.message || 'Auto-fill failed', 'error'); }
   finally { f.autofill.disabled = false; f.autofill.textContent = original; }
 });
-document.getElementById('f-aigen').addEventListener('click', async () => {
-  const name = f.name.value.trim();
-  if (!name) { toast('Enter a name first', 'error'); f.name.focus(); return; }
-  const btn = document.getElementById('f-aigen');
-  btn.disabled = true; btn.textContent = 'Generating…';
-  try {
-    const res = await fetch('/.netlify/functions/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, type: f.type.value, area: f.area.value.trim(), link: f.link.value.trim() })
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Generation failed');
-    f.bio.value = data.text;
-    toast('Description generated ✨', 'success');
-  } catch(err) { toast(err.message || 'Generation failed', 'error'); }
-  finally { btn.disabled = false; btn.textContent = '🤖 Generate description'; }
-});
 f.save.addEventListener('click', async () => {
   if (!pendingCoords) { toast('Please pick a location first', 'error'); f.search.focus(); return; }
   const name = f.name.value.trim();
   if (!name) { toast('Name required', 'error'); f.name.focus(); return; }
-  f.save.disabled = true;
-
-  const placeData = {
-    name,
+  const newPlace = {
+    uid: 'u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    name: name,
     area: f.area.value.trim() || '',
     address: f.selectedText.textContent.trim() || '',
     type: f.type.value,
@@ -1562,37 +1447,12 @@ f.save.addEventListener('click', async () => {
     lat: pendingCoords.lat, lng: pendingCoords.lng,
     isUser: true
   };
-
-  try {
-    if (editingUid) {
-      const idx = USER_PLACES.findIndex(p => p.uid === editingUid);
-      if (idx !== -1) {
-        USER_PLACES[idx] = { ...USER_PLACES[idx], ...placeData };
-        if (pendingPhotoData) await setPhotoStorage(editingUid, pendingPhotoData);
-        else await savePlaceToStorage(USER_PLACES[idx]);
-      }
-      const uid = editingUid;
-      editingUid = null;
-      document.getElementById('modal-title').innerHTML = 'Add a <em>new place</em>';
-      document.getElementById('modal-subtitle').textContent = 'Search an address or place name to locate it';
-      f.save.textContent = 'Save place';
-      rebuildAllPlaces(); rebuildMarkers(); rebuildList();
-      f.modal.classList.remove('show');
-      setTimeout(() => openPanel(uid), 250);
-    } else {
-      const newPlace = { uid: 'u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), ...placeData };
-      USER_PLACES.push(newPlace);
-      if (pendingPhotoData) await setPhotoStorage(newPlace.uid, pendingPhotoData);
-      else await savePlaceToStorage(newPlace);
-      rebuildAllPlaces(); rebuildMarkers(); rebuildList();
-      f.modal.classList.remove('show');
-      setTimeout(() => openPanel(newPlace.uid), 250);
-    }
-  } catch(e) {
-    toast("Couldn't save — check your connection", 'error');
-  } finally {
-    f.save.disabled = false;
-  }
+  USER_PLACES.push(newPlace);
+  await saveUserPlaces();
+  if (pendingPhotoData) await setPhotoStorage(newPlace.uid, pendingPhotoData);
+  rebuildAllPlaces(); rebuildMarkers(); rebuildList();
+  f.modal.classList.remove('show');
+  setTimeout(() => openPanel(newPlace.uid), 250);
 });
 
 function rebuildList() {
